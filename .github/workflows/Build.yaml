@@ -1,0 +1,78 @@
+
+name: ALTERRA Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - Overlay.mm
+      - .github/workflows/build.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build iOS ARM64 dylib
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify source
+        run: |
+          set -e
+          test -f Overlay.mm
+          echo "Overlay.mm found"
+
+      - name: Configure Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Compile dynamic library
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p build
+
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+
+          xcrun --sdk iphoneos clang++ \
+            -std=c++17 \
+            -target arm64-apple-ios14.0 \
+            -isysroot "$SDK" \
+            -dynamiclib \
+            -fobjc-arc \
+            -O2 \
+            -framework Foundation \
+            -framework UIKit \
+            -Wl,-install_name,@rpath/ALTERRA.dylib \
+            Overlay.mm \
+            -o build/ALTERRA.dylib
+
+      - name: Verify output
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -s build/ALTERRA.dylib
+
+          file build/ALTERRA.dylib
+
+          xcrun --sdk iphoneos lipo \
+            -info build/ALTERRA.dylib
+
+          echo "Build verification successful"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALTERRA-iOS-ARM64
+          path: build/ALTERRA.dylib
+          if-no-files-found: error
+          retention-days: 14
